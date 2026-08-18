@@ -12,6 +12,7 @@ const Mahasiswa = sequelize.define('Mahasiswa', {
   NIM: {
     type: DataTypes.STRING,
     allowNull: true,
+    unique: true,
   },
   nama: {
     type: DataTypes.STRING,

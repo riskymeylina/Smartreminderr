@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { Op } = require('sequelize');
 const { Mahasiswa } = require('../models');
 require('dotenv').config();
 
@@ -14,14 +15,21 @@ const getInitials = (name) => {
 exports.register = async (req, res) => {
   try {
     const { name, email, password } = req.body;
+    const npm = (req.body.npm || req.body.nim || '').toString().trim();
 
-    if (!name || !email || !password) {
-      return res.status(400).json({ message: 'Semua field wajib diisi.' });
+    if (!name || !npm || !email || !password) {
+      return res.status(400).json({ message: 'Nama, NPM/NIM, Email, dan Password wajib diisi.' });
     }
 
-    // Check if student already exists
-    const existingStudent = await Mahasiswa.findOne({ where: { email } });
-    if (existingStudent) {
+    // Check if NIM already exists
+    const existingNIM = await Mahasiswa.findOne({ where: { NIM: npm } });
+    if (existingNIM) {
+      return res.status(400).json({ message: 'NPM/NIM sudah terdaftar.' });
+    }
+
+    // Check if email already exists
+    const existingEmail = await Mahasiswa.findOne({ where: { email } });
+    if (existingEmail) {
       return res.status(400).json({ message: 'Email sudah terdaftar.' });
     }
 
@@ -32,6 +40,7 @@ exports.register = async (req, res) => {
     // Create student
     const avatarInitials = getInitials(name);
     const user = await Mahasiswa.create({
+      NIM: npm,
       nama: name,
       email,
       password: hashedPassword,
@@ -49,6 +58,7 @@ exports.register = async (req, res) => {
         id: user.id_mahasiswa,
         name: user.nama,
         email: user.email,
+        nim: user.NIM || npm,
         avatarInitials: user.avatarInitials,
         memberSince: user.memberSince,
         activeBorrowings: user.activeBorrowings,
@@ -63,22 +73,31 @@ exports.register = async (req, res) => {
 
 exports.login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const npm = (req.body.npm || req.body.nim || req.body.email || '').toString().trim();
+    const { password } = req.body;
 
-    if (!email || !password) {
-      return res.status(400).json({ message: 'Email dan password wajib diisi.' });
+    if (!npm || !password) {
+      return res.status(400).json({ message: 'NPM/NIM dan password wajib diisi.' });
     }
 
-    // Check student
-    const user = await Mahasiswa.findOne({ where: { email } });
+    // Find student by NIM (or fallback email for backward compatibility)
+    const user = await Mahasiswa.findOne({
+      where: {
+        [Op.or]: [
+          { NIM: npm },
+          { email: npm },
+        ],
+      },
+    });
+
     if (!user) {
-      return res.status(400).json({ message: 'Email atau password salah.' });
+      return res.status(400).json({ message: 'NPM/NIM atau password salah.' });
     }
 
     // Verify password
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
-      return res.status(400).json({ message: 'Email atau password salah.' });
+      return res.status(400).json({ message: 'NPM/NIM atau password salah.' });
     }
 
     // Create token using id_mahasiswa
@@ -92,11 +111,16 @@ exports.login = async (req, res) => {
         id: user.id_mahasiswa,
         name: user.nama,
         email: user.email,
+        nim: user.NIM || '',
         avatarInitials: user.avatarInitials,
         memberSince: user.memberSince,
         activeBorrowings: user.activeBorrowings,
         totalBorrowed: user.totalBorrowed,
         wishlistCount: user.wishlistCount,
+        prodi: user.prodi || '',
+        telepon: user.telepon || '',
+        alamat: user.alamat || '',
+        fotoUrl: user.fotoUrl || '',
       },
     });
   } catch (error) {

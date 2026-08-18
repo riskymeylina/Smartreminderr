@@ -8,6 +8,7 @@ const mapBukuToBook = (buku) => {
     author: buku.penulis,
     genre: buku.kategori,
     coverColor: buku.coverColor,
+    coverUrl: buku.coverUrl,
     year: buku.year,
     synopsis: buku.synopsis,
     isAvailable: buku.isAvailable,
@@ -15,7 +16,8 @@ const mapBukuToBook = (buku) => {
     totalPages: buku.totalPages,
     publisher: buku.publisher,
     stok: buku.stok,
-    lokasi_rak: buku.lokasi_rak,
+    lokasi_rak: buku.lokasi_rak || 'Rak A-1',
+    shelfLocation: buku.lokasi_rak || 'Rak A-1',
   };
 };
 

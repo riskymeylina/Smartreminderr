@@ -146,7 +146,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         children: [
           IconButton(
             onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back, color: _white, size: 24),
+            icon: const Icon(Icons.arrow_back_ios_rounded, color: _white, size: 20),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(),
           ),

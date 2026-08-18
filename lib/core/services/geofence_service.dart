@@ -171,8 +171,23 @@ class GeofenceService extends ChangeNotifier {
     }
 
     const settings = LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 10);
+    _positionSub?.cancel();
     _positionSub = Geolocator.getPositionStream(locationSettings: settings)
         .listen(_onPosition, onError: (_) {});
+  }
+
+  Future<void> checkAndRetryTracking() async {
+    _update(_state.copyWith(isLoading: true, permissionDenied: false, statusMessage: 'Meminta izin lokasi…'));
+    LocationPermission perm = await Geolocator.requestPermission();
+    if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+      _update(_state.copyWith(
+        isLoading: false,
+        permissionDenied: true,
+        statusMessage: 'Izin lokasi ditolak.',
+      ));
+    } else {
+      await _startTracking();
+    }
   }
 
   // ── Layer 2: Geofence — radius check ───────────────────────────────
@@ -182,8 +197,8 @@ class GeofenceService extends ChangeNotifier {
     final inside = dist <= kGeofenceRadius;
 
     final msg = inside
-        ? '📍 Anda berada di dalam zona perpustakaan!'
-        : '🗺️ Anda berada ${dist.toStringAsFixed(0)} m dari perpustakaan';
+        ? 'Anda berada di dalam zona perpustakaan!'
+        : 'Anda berada ${dist.toStringAsFixed(0)} m dari perpustakaan';
 
     _update(_state.copyWith(
       position: pos,
@@ -235,7 +250,7 @@ class GeofenceService extends ChangeNotifier {
         // Generic entry notification if no specific alert
         if (alerts.isEmpty) {
           await _showLocalNotification(
-            '📚 Anda di Perpustakaan',
+            'Anda di Perpustakaan',
             'Selamat datang! Cek buku yang perlu dikembalikan.',
           );
         }
@@ -243,7 +258,7 @@ class GeofenceService extends ChangeNotifier {
     } catch (_) {
       // Show generic entry notification even if API call fails
       await _showLocalNotification(
-        '📚 Anda di Perpustakaan',
+        'Anda di Perpustakaan',
         'Selamat datang di area perpustakaan!',
       );
     }

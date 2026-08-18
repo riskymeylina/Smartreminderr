@@ -13,6 +13,7 @@ import '../../screens/history/history_screen.dart';
 import '../../screens/notifications/notifications_screen.dart';
 import '../../screens/return/return_screen.dart';
 import '../../models/book_model.dart';
+import '../../models/book_detail_arguments.dart';
 
 class AppRoutes {
   AppRoutes._();
@@ -44,8 +45,36 @@ class AppRoutes {
       case search:
         return _slideRoute(const SearchScreen(), settings);
       case bookDetail:
-        final book = settings.arguments as BookModel?;
-        return _slideRoute(BookDetailScreen(book: book), settings);
+        if (settings.arguments is BookDetailArguments) {
+          final args = settings.arguments as BookDetailArguments;
+          return _slideRoute(
+            BookDetailScreen(
+              book: args.book,
+              origin: args.origin,
+              borrowingData: args.borrowingData,
+            ),
+            settings,
+          );
+        } else if (settings.arguments is Map<String, dynamic>) {
+          final map = settings.arguments as Map<String, dynamic>;
+          return _slideRoute(
+            BookDetailScreen(
+              book: map['book'] as BookModel?,
+              origin: map['origin'] as BookDetailOrigin? ?? BookDetailOrigin.home,
+              borrowingData: map['borrowingData'] as Map<String, dynamic>?,
+            ),
+            settings,
+          );
+        } else {
+          final book = settings.arguments as BookModel?;
+          return _slideRoute(
+            BookDetailScreen(
+              book: book,
+              origin: BookDetailOrigin.home,
+            ),
+            settings,
+          );
+        }
       case wishlist:
         return _slideRoute(const WishlistScreen(), settings);
       case borrowing:

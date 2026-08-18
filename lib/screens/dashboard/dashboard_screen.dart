@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
 import '../../core/routes/app_routes.dart';
 import '../../models/user_model.dart';
+import '../../models/reminder_model.dart';
+import '../../models/book_model.dart';
+import '../../models/book_detail_arguments.dart';
 import '../borrowing/borrowing_screen.dart';
 import '../return/return_screen.dart';
 import '../wishlist/wishlist_screen.dart';
@@ -16,7 +20,6 @@ import '../../core/services/api_service.dart';
 // ─────────────────────────────────────────────────────────────────────────────
 const _navy      = Color(0xFF1A2B5E);
 const _navyLight = Color(0xFF2E4080);
-const _navyDark  = Color(0xFF111D45);
 const _white     = Color(0xFFFFFFFF);
 const _bgGrey    = Color(0xFFF4F6FB);
 const _cardGrey  = Color(0xFFECF0F8);
@@ -80,7 +83,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildCurrentPage() {
     switch (_currentIndex) {
       case 0:
-        return _HomeTab(user: _user);
+        return _HomeTab(
+          user: _user,
+          onRefreshReminders: () {
+            setState(() {});
+          },
+        );
       case 1:
         return const BorrowingScreen();
       case 2:
@@ -90,23 +98,79 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case 4:
         return _ProfileTab(user: _user);
       default:
-        return _HomeTab(user: _user);
+        return _HomeTab(
+          user: _user,
+          onRefreshReminders: () {
+            setState(() {});
+          },
+        );
     }
   }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Home Tab
+// Home Tab  (StatefulWidget — inline book search)
 // ─────────────────────────────────────────────────────────────────────────────
-class _HomeTab extends StatelessWidget {
+class _HomeTab extends StatefulWidget {
   final UserModel user;
-  const _HomeTab({required this.user});
+  final VoidCallback onRefreshReminders;
+  const _HomeTab({
+    required this.user,
+    required this.onRefreshReminders,
+  });
+
+  @override
+  State<_HomeTab> createState() => _HomeTabState();
+}
+
+class _HomeTabState extends State<_HomeTab> {
+  final _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+  List<dynamic> _allBooks = [];
+  bool _booksLoading = false;
 
   String get _greeting {
     final h = DateTime.now().hour;
     if (h < 12) return 'Selamat Pagi,';
     if (h < 17) return 'Selamat Siang,';
     return 'Selamat Malam,';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchBooks();
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _fetchBooks() async {
+    setState(() => _booksLoading = true);
+    try {
+      final response = await ApiService.get('/books');
+      if (response.statusCode == 200) {
+        final List<dynamic> data = jsonDecode(response.body);
+        if (mounted) setState(() => _allBooks = data);
+      }
+    } catch (e) {
+      debugPrint('Error loading books: $e');
+    } finally {
+      if (mounted) setState(() => _booksLoading = false);
+    }
+  }
+
+  List<dynamic> get _filteredBooks {
+    if (_searchQuery.isEmpty) return _allBooks;
+    final q = _searchQuery.toLowerCase();
+    return _allBooks.where((b) {
+      final title  = (b['judul']   ?? b['title']  ?? '').toString().toLowerCase();
+      final author = (b['penulis'] ?? b['author'] ?? '').toString().toLowerCase();
+      return title.contains(q) || author.contains(q);
+    }).toList();
   }
 
   @override
@@ -118,7 +182,10 @@ class _HomeTab extends StatelessWidget {
         SliverToBoxAdapter(child: _buildHeroBanner(context)),
         SliverToBoxAdapter(child: _buildQuickActions(context)),
         SliverToBoxAdapter(child: _buildReminderSection(context)),
-        const SliverToBoxAdapter(child: SizedBox(height: 28)),
+        SliverToBoxAdapter(child: _buildBookSearchHeader(context)),
+        SliverToBoxAdapter(child: _buildBookSearchBar(context)),
+        _buildBookResults(context),
+        const SliverToBoxAdapter(child: SizedBox(height: 32)),
       ],
     );
   }
@@ -284,7 +351,7 @@ class _HomeTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${user.name}! 👋',
+                  '${widget.user.name}! 👋',
                   style: GoogleFonts.poppins(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -312,9 +379,18 @@ class _HomeTab extends StatelessWidget {
 
   Widget _buildQuickActions(BuildContext context) {
     final actions = [
-      _QA(icon: Icons.auto_stories_rounded,   label: 'Peminjaman\nBuku',     route: AppRoutes.borrowing),
-      _QA(icon: Icons.event_note_rounded,     label: 'Jadwal\nPerpustakaan', route: AppRoutes.location),
-      _QA(icon: Icons.alarm_on_rounded,       label: 'Pengingat\nAktif',     route: AppRoutes.reminder),
+      _QA(
+        icon: Icons.event_note_rounded,
+        label: 'Jadwal &\nLokasi',
+        route: AppRoutes.location,
+        gradientColors: [_navy, _navyLight],
+      ),
+      _QA(
+        icon: Icons.alarm_on_rounded,
+        label: 'Pengingat\nCerdas',
+        route: AppRoutes.reminder,
+        gradientColors: [_navyLight, _navy],
+      ),
     ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -324,51 +400,78 @@ class _HomeTab extends StatelessWidget {
           final a = e.value;
           return Expanded(
             child: GestureDetector(
-              onTap: () => Navigator.pushNamed(context, a.route),
+              onTap: () async {
+                await Navigator.pushNamed(
+                  context,
+                  a.route,
+                  arguments: a.route == AppRoutes.reminder ? 'Cerdas' : null,
+                );
+                if (a.route == AppRoutes.reminder) {
+                  widget.onRefreshReminders();
+                }
+              },
               child: Container(
                 margin: EdgeInsets.only(
-                  left: i == 0 ? 0 : 6,
-                  right: i == actions.length - 1 ? 0 : 6,
+                  left: i == 0 ? 0 : 8,
+                  right: i == actions.length - 1 ? 0 : 8,
                 ),
-                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
                 decoration: BoxDecoration(
                   color: _white,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
-                      color: _navy.withValues(alpha: 0.08),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
+                      color: a.gradientColors[0].withValues(alpha: 0.18),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                    BoxShadow(
+                      color: _navy.withValues(alpha: 0.05),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
                     ),
                   ],
                 ),
-                child: Column(
+                child: Row(
                   children: [
                     Container(
-                      width: 46,
-                      height: 46,
+                      width: 44,
+                      height: 44,
                       decoration: BoxDecoration(
-                        color: _cardGrey,
-                        borderRadius: BorderRadius.circular(14),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: a.gradientColors,
+                        ),
+                        borderRadius: BorderRadius.circular(13),
+                        boxShadow: [
+                          BoxShadow(
+                            color: a.gradientColors[0].withValues(alpha: 0.35),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
                       ),
-                      child: Icon(a.icon, color: _navy, size: 22),
+                      child: Icon(a.icon, color: _white, size: 20),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      a.label,
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.poppins(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: _textMid,
-                        height: 1.3,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        a.label,
+                        style: GoogleFonts.poppins(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: _textMid,
+                          height: 1.35,
+                        ),
                       ),
                     ),
+                    const Icon(Icons.chevron_right_rounded, color: _textLight, size: 16),
                   ],
                 ),
               ),
-            ).animate(delay: (i * 70).ms).fadeIn(duration: 350.ms).scale(
-                  begin: const Offset(0.88, 0.88),
+            ).animate(delay: (i * 80).ms).fadeIn(duration: 350.ms).scale(
+                  begin: const Offset(0.92, 0.92),
                   duration: 350.ms,
                   curve: Curves.easeOut,
                 ),
@@ -382,8 +485,251 @@ class _HomeTab extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
       child: _ReminderCarousel(
-        onTap: () => Navigator.pushNamed(context, AppRoutes.reminder),
+        key: UniqueKey(),
+        onTap: () async {
+          await Navigator.pushNamed(
+            context,
+            AppRoutes.reminder,
+            arguments: 'Cerdas',
+          );
+          widget.onRefreshReminders();
+        },
       ).animate(delay: 200.ms).fadeIn(duration: 450.ms).slideY(begin: 0.08),
+    );
+  }
+
+  // ── Inline Book Search ────────────────────────────────────────────────────
+  Widget _buildBookSearchHeader(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+      child: Row(
+        children: [
+          Container(
+            width: 32, height: 32,
+            decoration: BoxDecoration(
+              color: _navy,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.menu_book_rounded, color: _white, size: 16),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            'Cari Buku',
+            style: GoogleFonts.poppins(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              color: _textDark,
+            ),
+          ),
+          const Spacer(),
+          if (_allBooks.isNotEmpty)
+            Text(
+              '${_filteredBooks.length} buku',
+              style: GoogleFonts.poppins(fontSize: 11, color: _textLight),
+            ),
+        ],
+      ).animate(delay: 280.ms).fadeIn(duration: 400.ms),
+    );
+  }
+
+  Widget _buildBookSearchBar(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      child: Container(
+        decoration: BoxDecoration(
+          color: _white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: _navy.withValues(alpha: 0.08),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: TextField(
+          controller: _searchCtrl,
+          onChanged: (v) => setState(() => _searchQuery = v),
+          style: GoogleFonts.poppins(fontSize: 13, color: _textDark),
+          decoration: InputDecoration(
+            hintText: 'Judul atau nama penulis...',
+            hintStyle: GoogleFonts.poppins(fontSize: 13, color: _textLight),
+            prefixIcon: const Icon(Icons.search_rounded, color: _navy, size: 20),
+            suffixIcon: _searchQuery.isNotEmpty
+                ? GestureDetector(
+                    onTap: () {
+                      _searchCtrl.clear();
+                      setState(() => _searchQuery = '');
+                    },
+                    child: const Icon(Icons.close_rounded, color: _textLight, size: 18),
+                  )
+                : null,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          ),
+        ),
+      ).animate(delay: 320.ms).fadeIn(duration: 400.ms),
+    );
+  }
+
+  Widget _buildBookResults(BuildContext context) {
+    if (_booksLoading) {
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24),
+          child: Center(
+            child: SizedBox(
+              width: 24, height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2, color: _navy),
+            ),
+          ),
+        ),
+      );
+    }
+    final books = _filteredBooks;
+    if (books.isEmpty) {
+      return SliverToBoxAdapter(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          padding: const EdgeInsets.symmetric(vertical: 28),
+          decoration: BoxDecoration(
+            color: _white,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            children: [
+              const Icon(Icons.search_off_rounded, size: 36, color: _textLight),
+              const SizedBox(height: 8),
+              Text(
+                _searchQuery.isEmpty ? 'Tidak ada buku tersedia' : 'Buku tidak ditemukan',
+                style: GoogleFonts.poppins(fontSize: 12.5, color: _textMid),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      sliver: SliverGrid(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          childAspectRatio: 0.70,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+        ),
+        delegate: SliverChildBuilderDelegate(
+          (context, index) {
+            final b = books[index];
+            final title  = (b['judul']   ?? b['title']   ?? 'Tanpa Judul').toString();
+            final author = (b['penulis'] ?? b['author']  ?? '').toString();
+            final genre  = (b['genre']   ?? b['kategori'] ?? '').toString();
+            final cover  = (b['coverUrl'] ?? b['cover']  ?? '').toString();
+            return GestureDetector(
+              onTap: () async {
+                final bookModel = BookModel.fromJson(
+                  Map<String, dynamic>.from(b as Map),
+                );
+                final result = await Navigator.pushNamed(
+                  context,
+                  AppRoutes.bookDetail,
+                  arguments: BookDetailArguments(
+                    book: bookModel,
+                    origin: BookDetailOrigin.home,
+                  ),
+                );
+                if (result == true) {
+                  _fetchBooks();
+                }
+              },
+              child: Container(
+                decoration: BoxDecoration(
+                  color: _white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _navy.withValues(alpha: 0.07),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ClipRRect(
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                      child: AspectRatio(
+                        aspectRatio: 1.05,
+                        child: cover.isNotEmpty
+                            ? Image.network(cover, fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => _bookCoverPlaceholder(title))
+                            : _bookCoverPlaceholder(title),
+                      ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title,
+                              maxLines: 2, overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                fontSize: 11, fontWeight: FontWeight.w700,
+                                color: _textDark, height: 1.3)),
+                            const SizedBox(height: 3),
+                            Text(author,
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(fontSize: 9.5, color: _textMid)),
+                            const Spacer(),
+                            if (genre.isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: _navy.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(genre,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 8.5, fontWeight: FontWeight.w600,
+                                    color: _navy)),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ).animate(delay: (index * 40).ms).fadeIn(duration: 300.ms).scale(
+                    begin: const Offset(0.92, 0.92),
+                    duration: 300.ms, curve: Curves.easeOut),
+            );
+          },
+          childCount: books.length,
+        ),
+      ),
+    );
+  }
+
+  Widget _bookCoverPlaceholder(String title) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_navy, _navyLight],
+        ),
+      ),
+      child: Center(
+        child: Text(
+          title.isNotEmpty ? title[0].toUpperCase() : '?',
+          style: GoogleFonts.poppins(
+            fontSize: 28, fontWeight: FontWeight.w800, color: _white),
+        ),
+      ),
     );
   }
 }
@@ -395,14 +741,15 @@ class _HomeTab extends StatelessWidget {
 class _QA {
   final IconData icon;
   final String label, route;
-  const _QA({required this.icon, required this.label, required this.route});
+  final List<Color> gradientColors;
+  const _QA({
+    required this.icon,
+    required this.label,
+    required this.route,
+    this.gradientColors = const [Color(0xFF1A2B5E), Color(0xFF2E4080)],
+  });
 }
 
-class _Reminder {
-  final String title, sub, date;
-  final bool overdue;
-  const _Reminder({required this.title, required this.sub, required this.date, required this.overdue});
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Summary Item
@@ -431,7 +778,7 @@ class _SummaryItem extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 class _ReminderCarousel extends StatefulWidget {
   final VoidCallback onTap;
-  const _ReminderCarousel({required this.onTap});
+  const _ReminderCarousel({super.key, required this.onTap});
 
   @override
   State<_ReminderCarousel> createState() => _ReminderCarouselState();
@@ -440,17 +787,59 @@ class _ReminderCarousel extends StatefulWidget {
 class _ReminderCarouselState extends State<_ReminderCarousel> {
   int _page = 0;
   final _ctrl = PageController();
-
-  static const _items = [
-    _Reminder(title: 'Dasar Pemrograman', sub: 'Kembali dalam 2 hari', date: '15 Agustus 2025', overdue: true),
-    _Reminder(title: 'Bumi Manusia', sub: 'Kembali dalam 5 hari', date: '18 Agustus 2025', overdue: false),
-  ];
+  List<ReminderModel>? _reminders = [];
+  bool _isLoading = false;
 
   @override
-  void dispose() { _ctrl.dispose(); super.dispose(); }
+  void initState() {
+    super.initState();
+    _fetchReminders();
+  }
+
+  Future<void> _fetchReminders() async {
+    if (!mounted) return;
+    setState(() => _isLoading = true);
+    try {
+      final response = await ApiService.get('/reminders');
+      if (response.statusCode == 200) {
+        final List<dynamic> data = jsonDecode(response.body);
+        final parsed = data.map((json) => ReminderModel.fromJson(json)).toList();
+        
+        // Filter active reminders that are overdue or due within 3 days
+        final now = DateTime.now();
+        final todayDate = DateTime(now.year, now.month, now.day);
+        final activeReminders = parsed.where((r) {
+          if (!r.isActive) return false;
+          final targetDate = DateTime(r.dateTime.year, r.dateTime.month, r.dateTime.day);
+          final diff = targetDate.difference(todayDate).inDays;
+          return diff <= 3;
+        }).toList();
+
+        if (mounted) {
+          setState(() {
+            _reminders = activeReminders;
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('Error fetching reminders for dashboard: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final remindersCount = _reminders?.length ?? 0;
+
     return Container(
       decoration: BoxDecoration(
         color: _white,
@@ -476,10 +865,11 @@ class _ReminderCarouselState extends State<_ReminderCarousel> {
                       Text('Pengingat Hari Ini', style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w700, color: _navy)),
                       RichText(text: TextSpan(children: [
                         TextSpan(text: 'Kamu memiliki ', style: GoogleFonts.poppins(fontSize: 11, color: _textMid)),
-                        TextSpan(text: '1 pengingat aktif', style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w700, color: _textDark)),
+                        TextSpan(
+                          text: '$remindersCount pengingat aktif', 
+                          style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w700, color: _textDark),
+                        ),
                       ])),
-                      Text('Jangan lupa selesaikan sebelum terlambat!',
-                          style: GoogleFonts.poppins(fontSize: 10.5, color: _textLight)),
                     ],
                   ),
                 ),
@@ -494,68 +884,158 @@ class _ReminderCarouselState extends State<_ReminderCarousel> {
             ),
           ),
           const Divider(height: 1, color: _cardGrey),
-          SizedBox(
-            height: 78,
-            child: PageView.builder(
-              controller: _ctrl,
-              itemCount: _items.length,
-              onPageChanged: (i) => setState(() => _page = i),
-              itemBuilder: (ctx, idx) {
-                final r = _items[idx];
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 42, height: 58,
-                        decoration: BoxDecoration(color: _navy, borderRadius: BorderRadius.circular(8)),
-                        child: const Center(child: Icon(Icons.menu_book_rounded, color: _white, size: 18)),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(r.title, style: GoogleFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w700, color: _textDark)),
-                            Text(r.sub, style: GoogleFonts.poppins(fontSize: 11, color: _textMid)),
-                            Text(r.date, style: GoogleFonts.poppins(fontSize: 10.5, color: _textLight)),
-                          ],
+          
+          if (_isLoading)
+            const SizedBox(
+              height: 100,
+              child: Center(
+                child: SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: _navy),
+                ),
+              ),
+            )
+          else if (_reminders == null || _reminders!.isEmpty)
+            Container(
+              height: 100,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              alignment: Alignment.center,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.check_circle_outline_rounded, color: Color(0xFF27AE60), size: 24),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Semua Aman!', 
+                          style: GoogleFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w700, color: _textDark),
                         ),
-                      ),
-                      if (r.overdue)
-                        GestureDetector(
-                          onTap: widget.onTap,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(color: _redBadge, borderRadius: BorderRadius.circular(20)),
-                            child: Text('Jatuh Tempo', style: GoogleFonts.poppins(color: _white, fontSize: 10, fontWeight: FontWeight.w600)),
+                        Text(
+                          'Tidak ada pengingat pengembalian buku hari ini.', 
+                          style: GoogleFonts.poppins(fontSize: 11, color: _textMid),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            SizedBox(
+              height: 88,
+              child: PageView.builder(
+                controller: _ctrl,
+                itemCount: remindersCount,
+                onPageChanged: (i) => setState(() => _page = i),
+                itemBuilder: (ctx, idx) {
+                  final r = _reminders![idx];
+                  
+                  // Calculate days difference
+                  final now = DateTime.now();
+                  final todayDate = DateTime(now.year, now.month, now.day);
+                  final targetDate = DateTime(r.dateTime.year, r.dateTime.month, r.dateTime.day);
+                  final diff = targetDate.difference(todayDate).inDays;
+                  
+                  final bool isOverdue = diff < 0;
+                  String subText = '';
+                  if (diff == 0) {
+                    subText = 'Batas pengembalian hari ini';
+                  } else if (diff == 1) {
+                    subText = 'Batas pengembalian besok';
+                  } else if (diff > 1) {
+                    subText = 'Kembali dalam $diff hari';
+                  } else {
+                    subText = 'Terlambat ${diff.abs()} hari';
+                  }
+
+                  final dateStr = DateFormat('dd MMMM yyyy', 'id_ID').format(r.dateTime);
+
+                  // Dynamic icon based on category
+                  IconData iconData = Icons.notifications_none_rounded;
+                  if (r.category == ReminderCategory.pengembalian) {
+                    iconData = Icons.menu_book_rounded;
+                  } else if (r.category == ReminderCategory.pickup) {
+                    iconData = Icons.shopping_bag_outlined;
+                  } else if (r.category == ReminderCategory.info) {
+                    iconData = Icons.info_outline_rounded;
+                  }
+
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 42, height: 58,
+                          decoration: BoxDecoration(
+                            color: isOverdue ? _redBadge : _navy, 
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Center(child: Icon(iconData, color: _white, size: 18)),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                r.title, 
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w700, color: _textDark),
+                              ),
+                              Text(
+                                subText, 
+                                style: GoogleFonts.poppins(
+                                  fontSize: 11, 
+                                  fontWeight: (isOverdue || diff == 0) ? FontWeight.w700 : FontWeight.w500,
+                                  color: isOverdue ? _redBadge : (diff == 0 ? const Color(0xFFE65100) : _textMid),
+                                ),
+                              ),
+                              Text(dateStr, style: GoogleFonts.poppins(fontSize: 10.5, color: _textLight)),
+                            ],
                           ),
                         ),
-                    ],
-                  ),
-                );
-              },
+                        if (isOverdue)
+                          GestureDetector(
+                            onTap: widget.onTap,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(color: _redBadge, borderRadius: BorderRadius.circular(20)),
+                              child: Text('Terlambat', style: GoogleFonts.poppins(color: _white, fontSize: 9.5, fontWeight: FontWeight.w700)),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(_items.length, (i) {
-                return AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: _page == i ? 16 : 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: _page == i ? _navy : _cardGrey,
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                );
-              }),
-            ),
-          ),
+            if (remindersCount > 1)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(remindersCount, (i) {
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      width: _page == i ? 16 : 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: _page == i ? _navy : _cardGrey,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+          ],
         ],
       ),
     );
@@ -1453,131 +1933,285 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Aesthetic Bottom Navigation Bar
+// Liquid Navigation Bar  (StatefulWidget untuk animasi blob)
 // ─────────────────────────────────────────────────────────────────────────────
-class _NavyBottomNav extends StatelessWidget {
+class _NavyBottomNav extends StatefulWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
   const _NavyBottomNav({required this.currentIndex, required this.onTap});
 
+  @override
+  State<_NavyBottomNav> createState() => _NavyBottomNavState();
+}
+
+class _NavyBottomNavState extends State<_NavyBottomNav>
+    with SingleTickerProviderStateMixin {
   // Bar colour tokens
-  static const _barBg   = Color(0xFF0D1538);
-  static const _blue    = Color(0xFF4C6FFF);
-  static const _blueDim = Color(0xFF2E4080);
+  static const _barBg      = Color(0xFF080E24);
+  static const _barTop     = Color(0xFF0D1538);
+  static const _blobStart  = Color(0xFF4C6FFF);
+  static const _activeIcon = Color(0xFFFFFFFF);
+
+  static const _items = [
+    (Icons.home_outlined,                Icons.home_rounded,                'Beranda'),
+    (Icons.auto_stories_outlined,        Icons.auto_stories_rounded,        'Pinjaman'),
+    (Icons.favorite_outline_rounded,     Icons.favorite_rounded,            'Favorit'),
+    (Icons.assignment_returned_outlined, Icons.assignment_returned_rounded, 'Kembali'),
+    (Icons.person_outline_rounded,       Icons.person_rounded,              'Profil'),
+  ];
+
+  late AnimationController _blobCtrl;
+  late Animation<double> _blobAnim;
+  double _fromIdx = 0;
+  double _toIdx   = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _fromIdx = widget.currentIndex.toDouble();
+    _toIdx   = widget.currentIndex.toDouble();
+    _blobCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+    _blobAnim = CurvedAnimation(
+      parent: _blobCtrl,
+      curve: Curves.easeInOutCubic,
+    );
+  }
+
+  @override
+  void didUpdateWidget(_NavyBottomNav old) {
+    super.didUpdateWidget(old);
+    if (old.currentIndex != widget.currentIndex) {
+      _fromIdx = old.currentIndex.toDouble();
+      _toIdx   = widget.currentIndex.toDouble();
+      _blobCtrl.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _blobCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final totalItems = _items.length;
     return Container(
       decoration: BoxDecoration(
-        color: _barBg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [_barTop, _barBg],
+        ),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.40),
-            blurRadius: 28,
-            offset: const Offset(0, -6),
+            color: Colors.black.withValues(alpha: 0.50),
+            blurRadius: 32,
+            offset: const Offset(0, -8),
+          ),
+          BoxShadow(
+            color: _blobStart.withValues(alpha: 0.12),
+            blurRadius: 20,
+            offset: const Offset(0, -4),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
         child: SafeArea(
           child: SizedBox(
-            height: 72,
-            child: Row(
-              children: [
-                _tab(0, Icons.home_outlined,               Icons.home_rounded,               'Beranda'),
-                _tab(1, Icons.auto_stories_outlined,       Icons.auto_stories_rounded,       'Pinjaman'),
-                _tab(2, Icons.favorite_outline_rounded,    Icons.favorite_rounded,           'Favorit'),
-                _tab(3, Icons.assignment_returned_outlined,Icons.assignment_returned_rounded,'Kembali'),
-                _tab(4, Icons.person_outline_rounded,      Icons.person_rounded,             'Profil'),
-              ],
-            ),
+            height: 76,
+            child: LayoutBuilder(builder: (ctx, constraints) {
+              final itemW = constraints.maxWidth / totalItems;
+
+              return Stack(
+                children: [
+                  // ── Liquid Blob ──────────────────────────────────────────
+                  AnimatedBuilder(
+                    animation: _blobAnim,
+                    builder: (_, __) {
+                      final blobIdx = _fromIdx + (_toIdx - _fromIdx) * _blobAnim.value;
+                      final blobLeft = blobIdx * itemW + (itemW - 56) / 2;
+                      return Positioned(
+                        left: blobLeft,
+                        top: 10,
+                        child: _LiquidBlob(
+                          progress: _blobAnim.value,
+                          from: _fromIdx,
+                          to: _toIdx,
+                        ),
+                      );
+                    },
+                  ),
+                  // ── Top glow line ────────────────────────────────────────
+                  Positioned(
+                    top: 0, left: 0, right: 0,
+                    child: AnimatedBuilder(
+                      animation: _blobAnim,
+                      builder: (_, __) {
+                        final blobIdx = _fromIdx + (_toIdx - _fromIdx) * _blobAnim.value;
+                        final centerX = blobIdx * itemW + itemW / 2;
+                        return CustomPaint(
+                          size: Size(constraints.maxWidth, 3),
+                          painter: _GlowLinePainter(
+                            centerX: centerX,
+                            totalWidth: constraints.maxWidth,
+                            color: _blobStart,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  // ── Nav Items ────────────────────────────────────────────
+                  Row(
+                    children: List.generate(totalItems, (i) {
+                      final item = _items[i];
+                      final sel  = widget.currentIndex == i;
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () => widget.onTap(i),
+                          behavior: HitTestBehavior.opaque,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              // Icon
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 300),
+                                transitionBuilder: (child, anim) {
+                                  return ScaleTransition(
+                                    scale: anim,
+                                    child: FadeTransition(opacity: anim, child: child),
+                                  );
+                                },
+                                child: Icon(
+                                  sel ? item.$2 : item.$1,
+                                  key: ValueKey('${i}_$sel'),
+                                  color: sel
+                                      ? _activeIcon
+                                      : _white.withValues(alpha: 0.28),
+                                  size: sel ? 24 : 22,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              // Label
+                              AnimatedDefaultTextStyle(
+                                duration: const Duration(milliseconds: 280),
+                                style: GoogleFonts.poppins(
+                                  fontSize: 9.5,
+                                  fontWeight: sel ? FontWeight.w700 : FontWeight.w400,
+                                  color: sel
+                                      ? _white
+                                      : _white.withValues(alpha: 0.28),
+                                  letterSpacing: sel ? 0.3 : 0.0,
+                                ),
+                                child: Text(
+                                  item.$3,
+                                  textAlign: TextAlign.center,
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                ],
+              );
+            }),
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _tab(int index, IconData inactiveIcon, IconData activeIcon, String label) {
-    final sel = currentIndex == index;
+// ─────────────────────────────────────────────────────────────────────────────
+// Liquid Blob Widget
+// ─────────────────────────────────────────────────────────────────────────────
+class _LiquidBlob extends StatelessWidget {
+  final double progress;
+  final double from;
+  final double to;
+  const _LiquidBlob({required this.progress, required this.from, required this.to});
 
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => onTap(index),
-        behavior: HitTestBehavior.opaque,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // ── Icon with glow circle ─────────────────────────────────────
-            SizedBox(
-              width: 48,
-              height: 44,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  // Glow circle background — fades in/out via opacity only
-                  AnimatedOpacity(
-                    duration: const Duration(milliseconds: 260),
-                    opacity: sel ? 1.0 : 0.0,
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [_blue, _blueDim],
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: _blue.withValues(alpha: 0.55),
-                            blurRadius: 14,
-                            spreadRadius: 1,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  // Active scale pulse via TweenAnimationBuilder
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 1.0, end: sel ? 1.10 : 1.0),
-                    duration: const Duration(milliseconds: 260),
-                    curve: Curves.easeOutCubic,
-                    builder: (_, scale, child) =>
-                        Transform.scale(scale: scale, child: child),
-                    child: Icon(
-                      sel ? activeIcon : inactiveIcon,
-                      color: sel ? _white : _white.withValues(alpha: 0.32),
-                      size: 22,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 3),
-            // ── Label ────────────────────────────────────────────────────
-            AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 220),
-              style: GoogleFonts.poppins(
-                fontSize: 9.5,
-                fontWeight: sel ? FontWeight.w600 : FontWeight.w400,
-                color: sel ? _white : _white.withValues(alpha: 0.30),
-                letterSpacing: sel ? 0.2 : 0.0,
-              ),
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                maxLines: 1,
-              ),
-            ),
-          ],
+  @override
+  Widget build(BuildContext context) {
+    // Blob stretches horizontally mid-animation (like liquid), then snaps back
+    final stretch = 1.0 + (0.35 * (1 - (progress * 2 - 1).abs()));
+    final w = 56.0 * stretch;
+    final h = 52.0 / stretch.clamp(1.0, 1.3);
+
+    return Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(h / 2),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF4C6FFF), Color(0xFF7B5CFF)],
         ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF4C6FFF).withValues(alpha: 0.60),
+            blurRadius: 18,
+            spreadRadius: 0,
+            offset: const Offset(0, 6),
+          ),
+          BoxShadow(
+            color: const Color(0xFF7B5CFF).withValues(alpha: 0.30),
+            blurRadius: 28,
+            spreadRadius: 2,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
     );
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Glow Line Painter (top accent line that follows active tab)
+// ─────────────────────────────────────────────────────────────────────────────
+class _GlowLinePainter extends CustomPainter {
+  final double centerX;
+  final double totalWidth;
+  final Color color;
+  const _GlowLinePainter({
+    required this.centerX,
+    required this.totalWidth,
+    required this.color,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..shader = RadialGradient(
+        colors: [color, color.withValues(alpha: 0.0)],
+        radius: 0.5,
+      ).createShader(Rect.fromCenter(
+        center: Offset(centerX, 0),
+        width: 100,
+        height: 6,
+      ))
+      ..strokeWidth = 2.5
+      ..style = PaintingStyle.fill;
+
+    final rect = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: Offset(centerX, 1), width: 80, height: 2.5),
+      const Radius.circular(2),
+    );
+    canvas.drawRRect(rect, paint);
+  }
+
+  @override
+  bool shouldRepaint(_GlowLinePainter old) =>
+      old.centerX != centerX || old.color != color;
 }
 

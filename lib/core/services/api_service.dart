@@ -5,17 +5,61 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
-  // Gunakan localhost untuk browser/iOS, atau 10.0.2.2 untuk emulator Android
+  // ============================================================
+  // 🔧 KONFIGURASI URL - Ubah sesuai kebutuhan demo
+  // ============================================================
+  //
+  // MODE:
+  //   'auto'    → otomatis pilih berdasarkan platform (default)
+  //   'wifi'    → HP fisik di WiFi yang SAMA dengan komputer
+  //   'tunnel'  → HP fisik di jaringan BERBEDA (internet)
+  //   'custom'  → gunakan URL custom di bawah
+  //
+  static const String _mode = 'wifi';
+
+  // 📶 IP lokal komputer kamu (cek dengan: ipconfig di Windows)
+  // Ganti dengan IP WiFi komputer kamu!
+  static const String _localIp = '192.168.1.6'; // Computer's local IP address
+
+  // 🌍 URL Tunnel (dari localtunnel/ngrok) untuk jaringan berbeda
+  // Salin dari output terminal saat jalankan: USE_TUNNEL=true npm run dev
+  static const String _tunnelUrl = 'https://smartreminder-demo.loca.lt'; // ← GANTI INI
+
+  // 🔌 Port backend
+  static const int _port = 3000;
+
+  // ============================================================
+
   static String get baseUrl {
-    if (kIsWeb) {
-      return 'http://localhost:3000/api';
-    } else if (Platform.isAndroid) {
-      return 'http://10.0.2.2:3000/api';
-    } else {
-      return 'http://localhost:3000/api';
+    switch (_mode) {
+      case 'wifi':
+        // HP fisik di WiFi yang SAMA dengan komputer
+        return 'http://$_localIp:$_port/api';
+
+      case 'tunnel':
+        // HP fisik di jaringan BERBEDA (beda WiFi / data seluler)
+        return '$_tunnelUrl/api';
+
+      case 'custom':
+        // URL custom - ubah sesuai kebutuhan
+        return 'http://custom-url-here:$_port/api';
+
+      case 'auto':
+      default:
+        if (kIsWeb) {
+          return 'http://localhost:$_port/api';
+        } else if (Platform.isAndroid) {
+          // Cek apakah running di emulator atau HP fisik
+          // HP fisik membutuhkan IP lokal komputer, bukan 10.0.2.2
+          return 'http://10.0.2.2:$_port/api'; // Emulator Android
+          // Untuk HP fisik (WiFi sama): return 'http://$_localIp:$_port/api';
+          // Untuk HP fisik (internet):  return '$_tunnelUrl/api';
+        } else {
+          return 'http://localhost:$_port/api';
+        }
     }
   }
-  
+
   static Future<String?> getToken() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString('auth_token');

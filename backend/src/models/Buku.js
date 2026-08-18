@@ -33,6 +33,10 @@ const Buku = sequelize.define('Buku', {
     type: DataTypes.STRING,
     allowNull: true,
   },
+  coverUrl: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
   year: {
     type: DataTypes.INTEGER,
     allowNull: true,

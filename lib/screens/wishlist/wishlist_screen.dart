@@ -4,14 +4,13 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/routes/app_routes.dart';
 import '../../models/book_model.dart';
+import '../../widgets/common/search_filter_bar.dart';
 
 // ─── Colour palette (navy theme consistency) ─────────────────────────────────
 const _navy       = Color(0xFF1A2B5E);
 const _navyLight  = Color(0xFF2E4080);
-const _navyDark   = Color(0xFF0F1C3F); // dark solid navy for buttons/filters
 const _white      = Color(0xFFFFFFFF);
 const _bgGrey     = Color(0xFFF4F6FB);
-const _cardGrey   = Color(0xFFECF0F8);
 const _textDark   = Color(0xFF0E1B40);
 const _textMid    = Color(0xFF4A5679);
 const _textLight  = Color(0xFF9BA4BE);
@@ -35,23 +34,25 @@ class _WishlistScreenState extends State<WishlistScreen> {
   final List<BookModel> _wishlistItems = [
     const BookModel(
       id: '1',
-      title: 'Laut Bercerita',
-      author: 'Leila S. Chudori',
-      genre: 'Novel',
-      coverColor: '004D40',
-      year: 2017,
-      synopsis: 'Kisah tentang cinta, kehilangan, dan perjalanan pulang.',
+      title: 'Laskar Pelangi',
+      author: 'Andrea Hirata',
+      genre: 'Fiksi',
+      coverColor: '1A237E',
+      coverUrl: 'https://upload.wikimedia.org/wikipedia/id/8/8e/Laskar_pelangi_sampul.jpg',
+      year: 2005,
+      synopsis: 'Kisah inspiratif tentang sepuluh anak Belitung yang berjuang untuk mendapatkan pendidikan.',
       isAvailable: true,
       rating: 4.8,
-      totalPages: 379,
-      publisher: 'Gramedia',
+      totalPages: 529,
+      publisher: 'Bentang Pustaka',
     ),
     const BookModel(
       id: '3',
       title: 'Sapiens',
       author: 'Yuval Noah Harari',
-      genre: 'Sejarah',
+      genre: 'Sains',
       coverColor: '0D47A1',
+      coverUrl: 'https://upload.wikimedia.org/wikipedia/en/0/06/Sapiens_A_Brief_History_of_Humankind.jpg',
       year: 2011,
       synopsis: 'Sejarah singkat umat manusia dari masa lalu hingga sekarang.',
       isAvailable: true,
@@ -63,8 +64,9 @@ class _WishlistScreenState extends State<WishlistScreen> {
       id: '4',
       title: 'Atomic Habits',
       author: 'James Clear',
-      genre: 'Pengembangan Diri',
+      genre: 'Self-Help',
       coverColor: 'E65100',
+      coverUrl: 'https://images-na.ssl-images-amazon.com/images/S/compressed.photo.goodreads.com/books/1655988385i/40121378.jpg',
       year: 2018,
       synopsis: 'Perubahan kecil yang memberikan hasil luar biasa.',
       isAvailable: true,
@@ -73,17 +75,18 @@ class _WishlistScreenState extends State<WishlistScreen> {
       publisher: 'Avery',
     ),
     const BookModel(
-      id: '6',
-      title: 'Rangkuman Filsafat Barat',
-      author: 'Bernard Williams',
+      id: '8',
+      title: 'Filosofi Teras',
+      author: 'Henry Manampiring',
       genre: 'Filsafat',
-      coverColor: '1B5E20',
-      year: 1999,
-      synopsis: 'Ringkasan pemikiran filsuf-filsuf Barat secara ringkas dan mudah dipahami.',
+      coverColor: '6A1B9A',
+      coverUrl: 'https://images-na.ssl-images-amazon.com/images/S/compressed.photo.goodreads.com/books/1550570535i/43831818.jpg',
+      year: 2018,
+      synopsis: 'Pengenalan filsafat Stoa dalam bahasa Indonesia yang ringan dan aplikatif.',
       isAvailable: true,
-      rating: 4.5,
+      rating: 4.6,
       totalPages: 256,
-      publisher: 'Gramedia',
+      publisher: 'Kompas',
     ),
   ];
 
@@ -170,7 +173,7 @@ class _WishlistScreenState extends State<WishlistScreen> {
         children: [
           IconButton(
             onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back, color: Colors.white, size: 24),
+            icon: const Icon(Icons.arrow_back_ios_rounded, color: Colors.white, size: 20),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(),
           ),
@@ -210,51 +213,13 @@ class _WishlistScreenState extends State<WishlistScreen> {
   Widget _buildSearchAndFilterBar() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        height: 48,
-        decoration: BoxDecoration(
-          color: _white,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: const Color(0xFFDCDFE6), width: 1.2),
-        ),
-        child: Row(
-          children: [
-            const SizedBox(width: 16),
-            const Icon(Icons.search_rounded, color: _textLight, size: 20),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                controller: _searchController,
-                onChanged: (v) => setState(() => _searchQuery = v),
-                decoration: InputDecoration(
-                  hintText: 'Cari judul, penulis, atau kategori...',
-                  hintStyle: GoogleFonts.poppins(color: _textLight, fontSize: 12.5),
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  filled: false,
-                  fillColor: Colors.transparent,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-              ),
-            ),
-            PopupMenuButton<String>(
-              onSelected: (value) {
-                setState(() => _selectedSort = value);
-              },
-              itemBuilder: (context) {
-                return _sortOptions.map((opt) {
-                  return PopupMenuItem<String>(
-                    value: opt,
-                    child: Text(opt, style: GoogleFonts.poppins(fontSize: 13)),
-                  );
-                }).toList();
-              },
-              icon: const Icon(Icons.tune_rounded, color: _navy, size: 20),
-            ),
-            const SizedBox(width: 6),
-          ],
-        ),
+      child: SearchFilterBar(
+        controller: _searchController,
+        hintText: 'Cari judul, penulis, atau kategori...',
+        onSearchChanged: (v) => setState(() => _searchQuery = v),
+        sortOptions: _sortOptions,
+        selectedSort: _selectedSort,
+        onSortChanged: (value) => setState(() => _selectedSort = value),
       ),
     );
   }
@@ -340,188 +305,316 @@ class _WishlistScreenState extends State<WishlistScreen> {
       itemCount: filtered.length,
       itemBuilder: (context, index) {
         final book = filtered[index];
-        return Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          decoration: BoxDecoration(
-            color: _white,
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: [
-              BoxShadow(
-                color: _navy.withValues(alpha: 0.05),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
+        return GestureDetector(
+          onTap: () => Navigator.pushNamed(
+            context,
+            AppRoutes.bookDetail,
+            arguments: book,
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Cover image section
-                Container(
-                  width: 62,
-                  height: 84,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.asset(
-                      'assets/homee.jpg',
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) {
-                        return Container(
-                          decoration: const BoxDecoration(
-                            color: _navyLight,
-                          ),
-                          child: const Center(
-                            child: Icon(Icons.menu_book_rounded, color: _white, size: 24),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                // Book details
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        book.title,
-                        style: GoogleFonts.poppins(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          color: _textDark,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        book.author,
-                        style: GoogleFonts.poppins(
-                          fontSize: 11,
-                          color: _textMid,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          const Icon(Icons.bookmark_outline_rounded, size: 12, color: _textLight),
-                          const SizedBox(width: 4),
-                          Text(book.genre, style: GoogleFonts.poppins(fontSize: 10, color: _textMid)),
-                          const SizedBox(width: 16),
-                          const Icon(Icons.check_circle_outline_rounded, size: 12, color: _greenOk),
-                          const SizedBox(width: 4),
-                          Text(book.isAvailable ? 'Tersedia' : 'Dipinjam',
-                              style: GoogleFonts.poppins(fontSize: 10, color: book.isAvailable ? _greenOk : _redBadge)),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        book.synopsis,
-                        style: GoogleFonts.poppins(
-                          fontSize: 10,
-                          color: _textMid,
-                          height: 1.45,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                // Right buttons
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    GestureDetector(
-                      onTap: () => _confirmDelete(book, _wishlistItems.indexOf(book)),
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: _cardGrey,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(Icons.bookmark_rounded, color: _navy, size: 18),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    GestureDetector(
-                      onTap: () => _showBorrowConfirmation(book.title),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: _navyDark,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          'Pinjam',
-                          style: GoogleFonts.poppins(
-                            color: _white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: _white,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: [
+                BoxShadow(
+                  color: _navy.withValues(alpha: 0.05),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
                 ),
               ],
             ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Cover image section
+                  Container(
+                    width: 62,
+                    height: 84,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: book.coverUrl.isNotEmpty
+                          ? Image.network(
+                              book.coverUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => _bookCoverPlaceholder(book.title),
+                            )
+                          : _bookCoverPlaceholder(book.title),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  // Book details
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          book.title,
+                          style: GoogleFonts.poppins(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: _textDark,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          book.author,
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            color: _textMid,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 4,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.bookmark_outline_rounded, size: 12, color: _textLight),
+                                const SizedBox(width: 4),
+                                Text(book.genre, style: GoogleFonts.poppins(fontSize: 10, color: _textMid)),
+                              ],
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.check_circle_outline_rounded,
+                                  size: 12,
+                                  color: book.isAvailable ? _greenOk : _redBadge,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  book.isAvailable ? 'Tersedia' : 'Dipinjam',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: book.isAvailable ? _greenOk : _redBadge,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Text(
+                              'Ditambahkan ke Favorit',
+                              style: GoogleFonts.poppins(
+                                fontSize: 9.5,
+                                color: _textLight,
+                              ),
+                            ),
+                            const Spacer(),
+                            GestureDetector(
+                              onTap: () {
+                                _removeItem(index);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('"${book.title}" dihapus dari favorit.'),
+                                    duration: const Duration(seconds: 2),
+                                    action: SnackBarAction(
+                                      label: 'Urungkan',
+                                      textColor: Colors.amber,
+                                      onPressed: () {
+                                        setState(() {
+                                          _wishlistItems.add(book);
+                                        });
+                                      },
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: _redBadge.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.delete_outline_rounded, size: 13, color: _redBadge),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Hapus',
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                        color: _redBadge,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        );
+        ).animate(delay: (index * 40).ms).fadeIn(duration: 350.ms).slideY(begin: 0.06);
       },
+    );
+  }
+
+  Widget _bookCoverPlaceholder(String title) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_navy, _navyLight],
+        ),
+      ),
+      child: Center(
+        child: Text(
+          title.isNotEmpty ? title[0].toUpperCase() : '?',
+          style: GoogleFonts.poppins(
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+            color: _white,
+          ),
+        ),
+      ),
     );
   }
 
   void _showBorrowConfirmation(String title) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Konfirmasi Peminjaman',
-          style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700, color: _textDark),
-        ),
-        content: Text(
-          'Apakah Anda yakin ingin meminjam buku\n"$title"?',
-          style: GoogleFonts.poppins(fontSize: 13, color: _textMid),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Batal', style: GoogleFonts.poppins(color: _textLight)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _navy,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () {
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  backgroundColor: _greenOk,
-                  content: Text(
-                    '✅ Peminjaman "$title" berhasil diajukan!',
-                    style: GoogleFonts.poppins(color: _white, fontWeight: FontWeight.w600),
-                  ),
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        backgroundColor: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: const BoxDecoration(
+                  color: _navy,
+                  shape: BoxShape.circle,
                 ),
-              );
-            },
-            child: Text(
-              'Ya, Pinjam',
-              style: GoogleFonts.poppins(color: _white, fontWeight: FontWeight.w700),
-            ),
+                child: const Icon(
+                  Icons.menu_book_rounded,
+                  color: _white,
+                  size: 30,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'Konfirmasi Peminjaman',
+                style: GoogleFonts.poppins(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: _textDark,
+                ),
+              ),
+              const SizedBox(height: 12),
+              RichText(
+                textAlign: TextAlign.center,
+                text: TextSpan(
+                  style: GoogleFonts.poppins(
+                    fontSize: 13,
+                    color: _textMid,
+                    height: 1.5,
+                  ),
+                  children: [
+                    const TextSpan(text: 'Apakah Anda yakin ingin meminjam buku\n'),
+                    TextSpan(
+                      text: '"$title"',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: _navy,
+                      ),
+                    ),
+                    const TextSpan(text: '?'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Color(0xFFE0E5F2), width: 1.2),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                        ),
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(
+                          'Batal',
+                          style: GoogleFonts.poppins(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: _textLight,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _navy,
+                          foregroundColor: _white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                        ),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              backgroundColor: _greenOk,
+                              content: Text(
+                                'Peminjaman "$title" berhasil diajukan!',
+                                style: GoogleFonts.poppins(color: _white, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          );
+                        },
+                        child: Text(
+                          'Ya, Pinjam',
+                          style: GoogleFonts.poppins(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

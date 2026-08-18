@@ -45,8 +45,8 @@ exports.triggerGeofence = async (req, res) => {
 
       // ── 3. Create in-app Notification ──────────────────────────────
       const notifTitle = isOverdue
-        ? `⚠️ Buku Terlambat!`
-        : `🔔 Jatuh Tempo dalam ${daysLeft} hari`;
+        ? `Buku Terlambat!`
+        : `Jatuh Tempo dalam ${daysLeft} hari`;
 
       const notifMessage = isOverdue
         ? `"${judul}" sudah melewati batas pengembalian. Kembalikan sekarang di meja petugas.`

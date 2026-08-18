@@ -168,59 +168,50 @@ class BookCard extends StatelessWidget {
   }
 
   Widget _buildCover({double height = 120, double? width, bool showHero = true}) {
-    final cover = Container(
-      height: height,
-      width: width ?? double.infinity,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            _coverColor(),
-            _coverColor().withValues(alpha: 0.6),
-          ],
-        ),
-      ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: CustomPaint(painter: _BookCoverPainter()),
-          ),
-          Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.menu_book_rounded, color: Colors.white54, size: 28),
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Text(
-                    book.title,
-                    textAlign: TextAlign.center,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w600,
-                      shadows: [Shadow(blurRadius: 4, color: Colors.black26)],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+    final Widget coverContent = book.coverUrl.isNotEmpty
+        ? Image.network(
+            book.coverUrl,
+            height: height,
+            width: width ?? double.infinity,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => _buildFallbackCover(height: height, width: width),
+          )
+        : _buildFallbackCover(height: height, width: width);
 
     if (showHero) {
       return Hero(
         tag: 'book_cover_${book.id}',
-        child: cover,
+        child: coverContent,
       );
     }
-    return cover;
+    return coverContent;
+  }
+
+  Widget _buildFallbackCover({double height = 120, double? width}) {
+    return Container(
+      height: height,
+      width: width ?? double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF1A2B5E),
+            Color(0xFF2E4080),
+          ],
+        ),
+      ),
+      child: Center(
+        child: Text(
+          book.title.isNotEmpty ? book.title[0].toUpperCase() : '?',
+          style: const TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.w800,
+            color: Colors.white,
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildAvailabilityBadge({bool small = false}) {
